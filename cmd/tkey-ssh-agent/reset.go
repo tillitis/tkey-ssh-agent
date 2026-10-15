@@ -52,6 +52,12 @@ type ResetType uint8
 // firmware is in right after a cold boot with an empty flash.
 const ResetTypeStartClient ResetType = 5
 
+// ResetTypeStartDefault asks firmware to boot the same way it would
+// on a cold boot: the app in flash slot 0 (typically a verified boot
+// loader), letting whatever is normally installed on the TKey take
+// over again.
+const ResetTypeStartDefault ResetType = 0
+
 // sendReset asks whatever app is currently running on tk (not
 // necessarily tkey-ssh-agent's signer) to reset the TKey using the
 // standardized reset command, to reclaim it from another resident
@@ -86,6 +92,48 @@ func sendReset(tk *tkeyclient.TillitisKey, resetType ResetType) error {
 	// dropped and the device never resets at all, which was observed
 	// intermittently on real hardware.
 	time.Sleep(250 * time.Millisecond)
+
+	return nil
+}
+
+// resetTKey connects to the TKey and, if a device app is currently
+// running, asks it to reset the TKey into its default boot path
+// (flash slot 0, typically a verified boot loader), handing control
+// back to whatever is normally installed. This only works against
+// apps that implement the standardized reset command; if the TKey is
+// already sitting in firmware mode waiting for a client to load an
+// app, there is nothing running to ask, and this is an error.
+func resetTKey(devPath string, speed int) error {
+	tkeyclient.SilenceLogging()
+
+	if devPath == "" {
+		var err error
+		devPath, err = tkeyclient.DetectSerialPort(false)
+		if err != nil {
+			return fmt.Errorf("DetectSerialPort: %w", err)
+		}
+	}
+
+	tk := tkeyclient.New()
+
+	options := []func(*tkeyclient.TillitisKey){}
+	if speed != 0 {
+		options = append(options, tkeyclient.WithSpeed(speed))
+	}
+
+	if err := tk.Connect(devPath, options...); err != nil {
+		return fmt.Errorf("could not open %s: %w", devPath, err)
+	}
+	defer tk.Close()
+
+	nameVer, err := tk.GetNameVersion()
+	if err == nil && nameVer.Name0 == wantFWName0 && nameVer.Name1 == wantFWName1 {
+		return fmt.Errorf("TKey is waiting for an app to be loaded; nothing running to reset")
+	}
+
+	if err := sendReset(tk, ResetTypeStartDefault); err != nil {
+		return fmt.Errorf("couldn't reset TKey: %w", err)
+	}
 
 	return nil
 }

@@ -50,7 +50,7 @@ func main() {
 	var port Port
 	var ussConf UssConfig
 	var agentPath string
-	var showPubkeyOnly, listPortsOnly, versionOnly, helpOnly bool
+	var showPubkeyOnly, listPortsOnly, doReset, versionOnly, helpOnly bool
 	var remindDelay int
 	pflag.CommandLine.SetOutput(os.Stderr)
 	pflag.CommandLine.SortFlags = false
@@ -67,6 +67,8 @@ func main() {
 		"Don't start the agent, only output the ssh-ed25519 public key.")
 	pflag.BoolVarP(&listPortsOnly, "list-ports", "L", false,
 		"List possible serial ports to use with --port.")
+	pflag.BoolVarP(&doReset, "reset", "r", false,
+		"Reset the TKey back to its default boot path (Castor only).")
 	pflag.StringVar(&port.Path, "port", "",
 		"Set serial port device `PATH`. If this is not passed, auto-detection will be attempted.")
 	pflag.IntVar(&port.Speed, "speed", 0,
@@ -84,7 +86,7 @@ func main() {
 	pflag.BoolVar(&versionOnly, "version", false, "Output version information.")
 	pflag.BoolVar(&helpOnly, "help", false, "Output this help.")
 	pflag.Usage = func() {
-		desc := fmt.Sprintf(`Usage: %[1]s -a|-p|-L [flags...]
+		desc := fmt.Sprintf(`Usage: %[1]s -a|-p|-L|-r [flags...]
 
 %[1]s is an alternative SSH agent that communicates with a Tillitis TKey
 USB stick. This stick holds private key and signing functionality for public key
@@ -136,8 +138,11 @@ will flash green when the stick must be touched to complete a signature.`, progn
 	if listPortsOnly {
 		exclusive++
 	}
+	if doReset {
+		exclusive++
+	}
 	if exclusive > 1 {
-		le.Printf("Pass only one of -a, -p, or -L.\n\n")
+		le.Printf("Pass only one of -a, -p, -L, or -r.\n\n")
 		pflag.Usage()
 		exit(2)
 	}
@@ -151,6 +156,15 @@ will flash green when the stick must be touched to complete a signature.`, progn
 			exit(1)
 		}
 		// Successful only if we found some port
+		exit(0)
+	}
+
+	if doReset {
+		if err := resetTKey(port.Path, port.Speed); err != nil {
+			le.Printf("Couldn't reset TKey: %v\n", err)
+			exit(1)
+		}
+		le.Printf("TKey reset.\n")
 		exit(0)
 	}
 

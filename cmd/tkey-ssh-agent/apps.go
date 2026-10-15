@@ -28,7 +28,7 @@ var appBinaryPreCastor []byte
 
 // nolint:typecheck // Avoid lint error when the embedding file is missing.
 //
-//go:embed device-app/signer.bin-castor-alpha-1
+//go:embed device-app/signer.bin-TK1-Q-beta-1_dev0
 var appBinaryCastor []byte
 
 type EmbeddedApp struct {
@@ -44,7 +44,7 @@ func ListApps() []EmbeddedApp {
 			digest: AppDigest(appBinaryPreCastor),
 		},
 		{
-			name:   "tkey-device-signer castor-alpha-1",
+			name:   "tkey-device-signer TK1-Q-beta-1_dev0",
 			digest: AppDigest(appBinaryCastor),
 		},
 	}

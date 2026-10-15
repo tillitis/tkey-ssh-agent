@@ -122,6 +122,56 @@ func (s *Signer) connect() bool {
 		return false
 	}
 
+	if !s.isFirmwareMode() && !s.isWantedApp() {
+		// A different app appears to be running. Ask it to reset
+		// into client mode using the standardized reset command,
+		// then load the signer fresh below. This only works
+		// against apps that implement that command; if it doesn't,
+		// nothing changes and we fall through to the "wrong app"
+		// notice further down, same as before this existed.
+		le.Printf("A different app appears to be running; resetting TKey to load the signer app.\n")
+
+		if err := sendReset(s.tk, ResetTypeStartClient); err != nil {
+			le.Printf("Couldn't reset TKey: %v\n", err)
+		}
+		s.closeNow()
+
+		newDevPath := devPath
+		if s.port.Path == "" {
+			// We auto-detected originally. A real reset causes a
+			// USB re-enumeration, which can change the OS device
+			// path, so re-detect rather than reuse the stale one.
+			const (
+				resetReconnectTimeout = 10 * time.Second
+				resetReconnectPoll    = 250 * time.Millisecond
+			)
+			deadline := time.Now().Add(resetReconnectTimeout)
+			for {
+				p, err := tkeyclient.DetectSerialPort(false)
+				if err == nil {
+					newDevPath = p
+					break
+				}
+				if time.Now().After(deadline) {
+					notify("Could not find the TKey again after resetting it.")
+					le.Printf("Timed out waiting for TKey to re-enumerate after reset\n")
+					return false
+				}
+				time.Sleep(resetReconnectPoll)
+			}
+		} else {
+			// Pinned --port: best effort, give the re-enumeration a
+			// moment and try the same path again.
+			time.Sleep(2 * time.Second)
+		}
+
+		if err := s.tk.Connect(newDevPath, options...); err != nil {
+			notify(fmt.Sprintf("Could not reconnect to TKey after reset: %v.", err))
+			le.Printf("Failed to reconnect after reset: %v", err)
+			return false
+		}
+	}
+
 	if s.isFirmwareMode() {
 		le.Printf("TKey is in firmware mode.\n")
 

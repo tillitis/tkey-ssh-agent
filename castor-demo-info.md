@@ -5,13 +5,14 @@ while leaving Bellatrix behavior, derived keys, and the existing
 release binary unchanged. This is reference info for this branch
 only; see `README.md` for everything else.
 
-## What's different from main
+## What this branch changes
 
 - Two device-app binaries are embedded. `GetApp()` selects between
   them by USB product ID at connect time: Bellatrix/Acrab product IDs
-  get `signer.bin-v1.0.2`, byte-identical to the one on `main` — no
-  rebuild, so existing SSH keys don't change. Castor/EngSample
-  product IDs get `signer.bin-TK1-Q-beta-1_dev0`.
+  get `signer.bin-v1.0.2`, byte-identical to the `v1.0.2` tagged
+  release of `tkey-device-signer` — no rebuild, so existing SSH keys
+  don't change. Castor/EngSample product IDs get
+  `signer.bin-TK1-Q-beta-1_dev0`.
 - The Castor binary is built from `tkey-device-signer`'s own
   `castor-support-demo` branch: migrated to tkey-libs `TK1-Q-beta-1`,
   adds the standardized reset command (`CMD_RESET`), and the LED is

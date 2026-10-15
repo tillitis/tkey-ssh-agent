@@ -2,6 +2,10 @@
 
 # TKey SSH Agent
 
+> ℹ️ This is the `castor-support-demo` branch, for evaluating Castor
+> platform support. See [castor-demo-info.md](castor-demo-info.md) for
+> details.
+
 `tkey-ssh-agent` is an OpenSSH-compatible agent for use with the
 [Tillitis](https://tillitis.se/) TKey USB security token.
 

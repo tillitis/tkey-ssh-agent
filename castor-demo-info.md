@@ -22,6 +22,10 @@ only; see `README.md` for everything else.
   resets and reloads the signer automatically instead of requiring a
   manual unplug/replug. Falls back to the existing "please remove and
   plug in again" notice if the running app doesn't support it.
+- New `-r`/`--reset` flag: hands the TKey back to its default boot
+  path (e.g. `tkey-fido2`) instead of reclaiming it for the signer.
+  Errors if the TKey is already in firmware mode with nothing loaded
+  to ask.
 - No build-flag or per-OS changes versus `README.md`'s normal build
   steps — same `make`/`go build` everywhere. Rebuilding the Castor
   binary itself requires `tkey-device-signer`'s `castor-support-demo`

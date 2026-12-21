@@ -115,38 +115,44 @@ func (s *Signer) connect() bool {
 		options = append(options, tkeyclient.WithFullUss())
 	}
 
-	le.Printf("Connecting to TKey on serial port %s\n", devPath)
 	if err := s.tk.Connect(devPath, options...); err != nil {
 		notify(fmt.Sprintf("Could not connect to a TKey on port %v.", devPath))
 		le.Printf("Failed to connect: %v", err)
 		return false
 	}
+	le.Printf("Connecting to TKey on serial port %s\n", devPath)
 
-	if s.isFirmwareMode() {
-		le.Printf("TKey is in firmware mode.\n")
-
-		udi, err := s.tk.GetUDI()
-		if err != nil {
-			le.Printf("Failed to get UDI: %v\n", err)
-			s.closeNow()
-			return false
-		}
-
-		app := GetApp(udi.ProductID)
-
-		if err := s.loadApp(app, *udi); err != nil {
-			le.Printf("Failed to load app: %v\n", err)
-			s.closeNow()
-			return false
-		}
-	}
-
-	if !s.isWantedApp() {
-		// Notifying because we're kinda stuck if we end up here
-		notify("Please remove and plug in your TKey again\n— it might be running the wrong app.")
-		le.Printf("No TKey on the serial port, or it's running wrong app (and is not in firmware mode)")
+	isFirmware, err := s.tk.FirmwareActive()
+	if err != nil {
+		le.Printf("Firmware probe failed: %v\n", err)
+		le.Printf("Cannot communicate with TKey, is the port correct?\n")
 		s.closeNow()
 		return false
+	}
+
+	if isFirmware {
+		le.Printf("TKey is in firmware mode.\n")
+
+		if err := s.loadWantedApp(); err != nil {
+			le.Printf("%v\n", err)
+			s.closeNow()
+			return false
+		}
+	} else if !s.isWantedApp() {
+		le.Printf("A different app appears to be running; resetting TKey to load the signer app.\n")
+
+		if !s.tk.CanRemoteClose {
+			le.Printf("TKey does not support reset, unplug and insert TKey again.\n")
+			s.closeNow()
+			notify("Please remove and plug in your TKey again\n— it might be running the wrong app.")
+			return false
+		}
+
+		if err := s.resetToWantedApp(); err != nil {
+			le.Printf("%v\n", err)
+			s.closeNow()
+			return false
+		}
 	}
 
 	// We nowadays disconnect from the TKey when idling, so the
@@ -159,19 +165,72 @@ func (s *Signer) connect() bool {
 	return true
 }
 
-func (s *Signer) isFirmwareMode() bool {
-	nameVer, err := s.tk.GetNameVersion()
+// loadWantedApp assumes the TKey is in firmware mode, gets the UDI,
+// loads the app matching the product ID, and reconnects.
+func (s *Signer) loadWantedApp() error {
+	udi, err := s.tk.GetUDI()
 	if err != nil {
-		return false
+		return fmt.Errorf("failed to get UDI: %w", err)
 	}
-	// not caring about nameVer.Version
-	return nameVer.Name0 == wantFWName0 &&
-		nameVer.Name1 == wantFWName1
+
+	app := GetApp(udi.ProductID)
+	if err := s.loadApp(app, *udi); err != nil {
+		return fmt.Errorf("failed to load app: %w", err)
+	}
+
+	if err := reconnect(s.tk); err != nil {
+		return fmt.Errorf("couldn't reconnect to TKey: %w", err)
+	}
+
+	return nil
+}
+
+// resetToWantedApp resets the TKey so it enters firmware mode, then
+// loads the wanted app.
+func (s *Signer) resetToWantedApp() error {
+	err := s.tk.Reset(tkeyclient.RstTypeStartClient, tkeyclient.NewNextAppDataFromSlice([]byte{0}))
+	if err != nil {
+		return fmt.Errorf("couldn't reset TKey: %w", err)
+	}
+
+	if err := reconnect(s.tk); err != nil {
+		return fmt.Errorf("couldn't reconnect to TKey: %w", err)
+	}
+
+	le.Printf("TKey is in firmware mode.\n")
+
+	return s.loadWantedApp()
+}
+
+func reconnect(tk *tkeyclient.TillitisKey) error {
+	err := tk.WaitClosed()
+	if err != nil {
+		return fmt.Errorf("expected port close: %w", err)
+	}
+
+	err = tk.Reconnect()
+	if err != nil {
+		return fmt.Errorf("couldn't reconnect: %w", err)
+	}
+
+	return nil
 }
 
 func (s *Signer) isWantedApp() bool {
-	nameVer, err := s.tkSigner.GetAppNameVersion()
+	var nameVer *tkeyclient.NameVersion
+	var err error
+
+	if s.tk.CanRemoteClose {
+		nameVer, err = s.tk.GetAppNameVersion()
+	} else {
+		nameVer, err = s.tkSigner.GetAppNameVersion()
+	}
+
 	if err != nil {
+		if errors.Is(err, tkeyclient.ErrResponseStatusNotOK) {
+			return false
+		}
+
 		if !errors.Is(err, io.EOF) {
 			le.Printf("GetAppNameVersion: %s\n", err)
 		}

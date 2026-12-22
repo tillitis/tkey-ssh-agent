@@ -207,6 +207,8 @@ will flash green when the stick must be touched to complete a signature.`, progn
 		}
 	}
 
+	removeStaleSocket(agentPath)
+
 	_, err := os.Stat(agentPath)
 	if err == nil || !errors.Is(err, os.ErrNotExist) {
 		msg := fmt.Sprintf("Is an agent already running? Path %s exists.", agentPath)
@@ -223,6 +225,20 @@ will flash green when the stick must be touched to complete a signature.`, progn
 	}
 
 	exit(0)
+}
+
+// removeStaleSocket removes a socket left by an agent that was killed
+// or crashed, which would otherwise stop us from starting until someone
+// removes it by hand.
+func removeStaleSocket(path string) {
+	if !isStaleSocket(path) {
+		return
+	}
+	if err := os.Remove(path); err != nil {
+		le.Printf("Failed to remove stale socket %s: %s\n", path, err)
+		return
+	}
+	le.Printf("Removed stale socket %s left by an agent that did not exit cleanly\n", path)
 }
 
 func readBuildInfo() string {

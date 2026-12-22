@@ -32,3 +32,9 @@ func nativeListen(path string) (net.Listener, error) {
 	}
 	return l, nil
 }
+
+// isStaleSocket is always false on Windows: the agent listens on a
+// named pipe, which goes away when the agent's process exits.
+func isStaleSocket(_ string) bool {
+	return false
+}
